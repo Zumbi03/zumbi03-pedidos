@@ -204,7 +204,7 @@ import {
   getFirestore,
   persistentLocalCache,
   collection,
-  doc,
+  doc as fsDoc,
   getDoc,
   getDocs,
   setDoc,
@@ -584,7 +584,7 @@ function cloudError(err) {
 function cloudSet(colName, id, obj) {
   if (!USER) return;
   updateSyncStatus('saving');
-  setDoc(doc(db, colName, id), fsClean(obj))
+  setDoc(fsDoc(db, colName, id), fsClean(obj))
     .then(() => updateSyncStatus(navigator.onLine ? 'synced' : 'cache'))
     .catch(cloudError);
 }
@@ -592,7 +592,7 @@ function cloudSet(colName, id, obj) {
 function cloudDel(colName, id) {
   if (!USER) return;
   updateSyncStatus('saving');
-  deleteDoc(doc(db, colName, id))
+  deleteDoc(fsDoc(db, colName, id))
     .then(() => updateSyncStatus(navigator.onLine ? 'synced' : 'cache'))
     .catch(cloudError);
 }
@@ -600,7 +600,7 @@ function cloudDel(colName, id) {
 function cloudSaveSettings() {
   if (!USER) return;
   updateSyncStatus('saving');
-  setDoc(doc(db, 'settings', 'main'), { cfg: S.cfg, locations: S.locations })
+  setDoc(fsDoc(db, 'settings', 'main'), { cfg: S.cfg, locations: S.locations })
     .then(() => updateSyncStatus(navigator.onLine ? 'synced' : 'cache'))
     .catch(cloudError);
 }
@@ -611,7 +611,7 @@ async function commitBatchOps(ops) {
   for (let i = 0; i < ops.length; i += CHUNK) {
     const batch = writeBatch(db);
     ops.slice(i, i + CHUNK).forEach(op => {
-      const ref = doc(db, op.col, op.id);
+      const ref = fsDoc(db, op.col, op.id);
       if (op.type === 'delete') batch.delete(ref);
       else batch.set(ref, op.data);
     });
@@ -687,7 +687,7 @@ async function seedOrMigrateIfNeeded() {
       getDocs(collection(db, 'clients')),
       getDocs(collection(db, 'stock')),
       getDocs(collection(db, 'expenses')),
-      getDoc(doc(db, 'settings', 'main'))
+      getDoc(fsDoc(db, 'settings', 'main'))
     ]);
 
     const cloudEmpty =
@@ -704,7 +704,7 @@ async function seedOrMigrateIfNeeded() {
       S.stock.forEach(s => ops.push({ col: 'stock', id: s.id || uid(), data: fsClean(s) }));
       S.expenses.forEach(e => ops.push({ col: 'expenses', id: e.id || uid(), data: fsClean(e) }));
       await commitBatchOps(ops);
-      await setDoc(doc(db, 'settings', 'main'), {
+      await setDoc(fsDoc(db, 'settings', 'main'), {
         cfg: S.cfg,
         locations: S.locations.length ? S.locations : clone(DEFAULT_LOCATIONS)
       });
@@ -761,7 +761,7 @@ async function startSync() {
     e.manualTotal = e.manualTotal != null && e.manualTotal !== '' ? num(e.manualTotal) : null;
   });
 
-  const unsubCfg = onSnapshot(doc(db, 'settings', 'main'), snap => {
+  const unsubCfg = onSnapshot(fsDoc(db, 'settings', 'main'), snap => {
     if (snap.exists()) {
       const d = snap.data();
       if (d.cfg) S.cfg = { ...DEFAULT_CFG, ...d.cfg };
@@ -998,7 +998,7 @@ async function replaceCloudWithDB(next) {
     syncCol('expenses', next.expenses)
   ]);
   await commitBatchOps(ops);
-  await setDoc(doc(db, 'settings', 'main'), { cfg: next.cfg, locations: next.locations });
+  await setDoc(fsDoc(db, 'settings', 'main'), { cfg: next.cfg, locations: next.locations });
   updateSyncStatus('synced');
 }
 
